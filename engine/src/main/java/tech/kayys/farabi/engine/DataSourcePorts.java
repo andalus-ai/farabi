@@ -21,6 +21,8 @@ public final class DataSourcePorts {
     /** Workspace-scoped persistence; implementations must include workspace in every lookup. */
     public interface ConnectionRegistry {
         boolean register(ConnectionDefinition definition);
+        /** Atomically replaces an existing definition within the same workspace. */
+        default boolean replace(ConnectionDefinition definition) { return false; }
         Optional<ConnectionDefinition> find(String sourceId, String workspaceId);
         List<ConnectionDefinition> list(String workspaceId);
         boolean remove(String sourceId, String workspaceId);
