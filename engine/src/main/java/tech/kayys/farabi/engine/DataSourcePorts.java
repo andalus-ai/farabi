@@ -71,5 +71,5 @@ public final class DataSourcePorts {
         void authorize(String workspaceId, String subjectId, String sourceId, Action action);
     }
 
-    public enum Action { REGISTER, VIEW, UPDATE, TEST, DISCOVER, QUERY, DELETE }
+    public enum Action { REGISTER, LIST, VIEW, UPDATE, TEST, DISCOVER, QUERY, DELETE }
 }
