@@ -79,6 +79,22 @@ class JdbcConnectionRegistryTest {
     }
 
     @Test
+    void atomicallyReplacesDefinitionAndPropertiesWithoutChangingWorkspaceScope() {
+        ConnectionDefinition original = definition("workspace-a", "warehouse");
+        assertTrue(registry.register(original));
+        ConnectionDefinition replacement = new ConnectionDefinition(
+                original.sourceId(), original.workspaceId(), "Warehouse v2", original.providerKind(),
+                original.providerKey(), URI.create("jdbc:postgresql://db2.example.test:5432/warehouse"),
+                "warehouse", "analytics", Map.of("username", "reporter"),
+                new SecretReference("vault://workspace/warehouse-v2"), true, original.createdAt());
+
+        assertTrue(registry.replace(replacement));
+        assertEquals(Optional.of(replacement), registry.find("warehouse", "workspace-a"));
+        assertTrue(registry.find("warehouse", "workspace-b").isEmpty());
+        assertFalse(registry.replace(definition("workspace-b", "warehouse")));
+    }
+
+    @Test
     void removesDefinitionAndItsProperties() throws Exception {
         assertTrue(registry.register(definition("workspace-a", "warehouse")));
 

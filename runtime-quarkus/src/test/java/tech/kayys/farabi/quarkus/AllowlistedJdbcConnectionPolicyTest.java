@@ -35,6 +35,13 @@ class AllowlistedJdbcConnectionPolicyTest {
     }
 
     @Test
+    void denyAllSentinelDoesNotAllowCustomerHosts() {
+        var policy = new AllowlistedJdbcConnectionPolicy("__deny_all__");
+        assertThrows(SecurityException.class, () -> policy.validateAndApply(
+                definition("jdbc:postgresql://db.example.test:5432/warehouse", true), new Properties()));
+    }
+
+    @Test
     void rejectsUnlistedHostsAndWritableSources() {
         var policy = new AllowlistedJdbcConnectionPolicy("db.example.test");
         assertThrows(SecurityException.class, () -> policy.validateAndApply(
