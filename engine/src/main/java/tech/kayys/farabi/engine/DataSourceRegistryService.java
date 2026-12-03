@@ -33,7 +33,7 @@ public final class DataSourceRegistryService {
     public List<ConnectionDefinition> list(String workspaceId, String subjectId) {
         QueryContracts.required(workspaceId, "workspaceId");
         QueryContracts.required(subjectId, "subjectId");
-        authorizer.authorize(workspaceId, subjectId, "*", Action.VIEW);
+        authorizer.authorize(workspaceId, subjectId, workspaceId, Action.LIST);
         return List.copyOf(connections.list(workspaceId));
     }
 
