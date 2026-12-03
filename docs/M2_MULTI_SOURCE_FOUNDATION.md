@@ -1,6 +1,6 @@
 # M2 — Multi-source data foundation
 
-**Status:** Initial engine contracts, governed registry use cases, generic JDBC metadata discovery and a bounded synchronous JDBC query adapter are committed on `feature/m2-multisource-foundation`. Persistent source-definition storage and initial Quarkus JDBC provider composition are present. The latest full Maven reactor CI run passed. Numu-backed authorization, authenticated resource endpoints, pooling, durable/asynchronous execution and real PostgreSQL/MySQL integration remain outstanding.
+**Status:** Initial engine contracts, governed registry use cases, generic JDBC metadata discovery, persistent source definitions and initial Quarkus JDBC provider composition are present. P0 provider SPI/audit fixes were merged and full-reactor CI passed with Docker available. P1 workspace-scoped datasource management endpoints are now implemented on `feature/p1-datasource-management-api`; they remain intentionally inaccessible until the Numu-backed authorizer is installed. Pooling, durable/asynchronous execution and full real-database integration remain outstanding.
 
 ## Objective
 
@@ -23,7 +23,7 @@ Allow Farabi to manage multiple workspace-scoped analytical connections through 
 - `JdbcConnectionRegistry` persists provider-neutral source definitions and non-secret connection properties in the Farabi metadata database. It scopes every read/list/delete by workspace, stores secret references only, and relies on a composite `(workspace_id, source_id)` key. Migration `V22__farabi_data_sources.sql` creates the source and property tables.
 - Quarkus composes the new `adapter-jdbc-source` provider, JDBC-backed registry, secret resolver, and fail-closed outbound policy. PostgreSQL and MySQL endpoints must use explicitly allowlisted hosts; TLS certificate/hostname verification is forced; only username/password driver properties are accepted. Secret resolution returns a mutable `char[]` for wiping.
 - The previous static Hikari source-map wiring was removed because it bypassed the workspace-scoped provider-neutral registry and depended on an obsolete adapter contract. The current connection opener uses DriverManager (no connection pool yet); add a pool keyed by immutable source identity after registry/secret rotation lifecycle is designed.
-- Runtime authorization remains deny-by-default until Numu-backed identity is installed. The JDBC query lifecycle provider is composed with `WorkspaceScopedJdbcConnectionFactory`, but no public source-management or query endpoint is claimed in this batch. Database migrations must be applied before enabling source-registry use.
+- Runtime authorization remains deny-by-default until Numu-backed identity is installed. The JDBC query lifecycle provider is composed with `WorkspaceScopedJdbcConnectionFactory`. P1 adds authenticated source-management endpoints, but the default authorizer still rejects every operation until the trusted Numu adapter is installed. Database migrations must be applied before enabling source-registry use.
 - `QueryContracts.Plan` carries workspace and subject context. `JdbcQueryProvider` rejects plans without both values. `ExecutionContextCompiler` decorates the semantic compiler and overwrites any context emitted by that compiler with the workspace/subject on the application request, while rejecting source mismatches. This is safe only when the host runtime constructs `Request` from authenticated server identity; the request DTO must not accept workspace or subject from clients. `WorkspaceScopedJdbcConnectionFactory` authorizes `Action.QUERY` before registry lookup, resolves by `(sourceId, workspaceId)`, validates the returned identity and workspace, rejects non-JDBC or non-read-only definitions, then delegates connection opening to the secret-backed factory. The plan context must be populated from authenticated server-side identity, never client-supplied workspace or subject fields.
 
 ## Security invariants
@@ -77,16 +77,20 @@ Until the Numu contract is released and enforced, the existing Quarkus authorize
 
 ### M2-C — Runtime connection lifecycle
 
-- Persistent JDBC source-definition storage and initial Quarkus provider composition are committed. Remaining: production Numu authorization, authenticated resource endpoints, connection pooling/rotation lifecycle, audit, and migration automation.
+- Persistent JDBC source-definition storage and initial Quarkus provider composition are committed.
+- P1 adds `DataSourceResource` with create/list/detail/update/delete, test, capabilities, catalogs, schemas, datasets and columns routes. Workspace and subject are derived from `SecurityIdentity`; request bodies cannot select the workspace or override the source ID on update.
+- Source responses deliberately omit secret references and arbitrary connection properties. Create/update accept an opaque secret reference only; generic properties with password/secret/token/credential/API-key-like names are rejected.
+- `ConnectionRegistry.replace` and the JDBC implementation replace the source row and properties atomically under the same `(workspace_id, source_id)` scope.
+- The Quarkus authorizer remains deny-by-default; the endpoints are not operational until the Numu contract is released and a trusted Numu-backed `ConnectionAuthorizer` is installed.
 - Complete the Numu contract extraction and tenant/workload enforcement gate above, then implement the authenticated Numu authorization adapter.
-- Add authenticated create/list/test/discover/delete endpoints; derive principal, tenant and workspace from the verified identity context.
+- Add connection pooling/rotation lifecycle, audit, and migration automation.
 - Apply migrations automatically or through a documented deployment migration process.
 - Add a pooled connection lifecycle keyed by immutable source identity, including secret rotation and bounded connection limits.
 - Add source lifecycle audit events and operational health reporting.
 
 ### M2-D — End-to-end validation
 
-- Add end-to-end Quarkus tests that prove authenticated identity injection and deny cross-workspace access before metadata or query execution.
+- Add end-to-end Quarkus tests that prove authenticated identity injection and deny cross-workspace access before metadata or query execution. The current P1 tests exercise the resource boundary with a mocked trusted identity and service; they do not substitute for a live OIDC/Numu integration test.
 - Prove two independent sources can be registered in one workspace through authenticated resource endpoints.
 - Prove cross-workspace lookup, discovery and query execution are denied before source lookup or connection open.
 - Prove authenticated principal context reaches the governed query use case and compiled plan without client override.
